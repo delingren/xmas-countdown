@@ -1,5 +1,6 @@
 #include <Arduino.h>
-#include <WiFi.h>
+// https://github.com/tzapu/WiFiManager
+#include <WiFiManager.h>
 #include <sntp.h>
 #include <time.h>
 
@@ -41,9 +42,12 @@ MatrixPanel_I2S_DMA physicalDisplay(mxconfig);
 VirtualMatrixPanel_T<CHAIN_TOP_RIGHT_DOWN> matrix(2, 2, 64, 32);
 
 /**
- * WiFi setup
+ * Captive portal settings
  */
-#include "wifi_info.h"
+const int provisionButton = 0;  // BOOT button on most boards
+const uint32_t provisionPressMs = 3000;
+const char* provisionSSID = "MERRY-XMAS";
+WiFiManager wifiManager;
 
 /**
  * NTP server setup
@@ -59,30 +63,35 @@ volatile SemaphoreHandle_t timerSemaphore;
 void ARDUINO_ISR_ATTR onTimer() { xSemaphoreGiveFromISR(timerSemaphore, NULL); }
 
 const boolean test = false;
-time_t time_xmas_2025;
+time_t time_xmas;
 boolean countdown_finished = false;
 
 void setup() {
   Serial.begin(115200);
 
-  // Setup dot matrix display panel
+  // Set up dot matrix display panel
   physicalDisplay.begin();
   matrix.setDisplay(physicalDisplay);
 
   drawBackground();
 
-  // Connect to WiFi
+  pinMode(provisionButton, INPUT_PULLUP);
   WiFi.mode(WIFI_STA);
-  WiFi.begin(ssid, password);
-  Serial.println("Connecting to WiFi...");
 
-  // Wait for the connection to be established.
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(1000);
-    Serial.print(".");
+  // Set up WiFi
+  Serial.println("Setting up WiFi...");
+
+  // One minute timeout
+  wifiManager.setConfigPortalTimeout(60);
+
+  // Use saved WiFi credentials; open the portal if it fails
+  if (!wifiManager.autoConnect(provisionSSID)) {
+    Serial.println("WiFi setup failed. Rebooting in 3s...");
+    delay(3000);
+    ESP.restart();
   }
-  Serial.print("\nWiFi connected: ");
-  Serial.println(WiFi.localIP());
+
+  Serial.println("WiFi setup complete.");
 
   // Sync time with NTP server
   configTime(0, 0, ntpServer);
@@ -105,18 +114,36 @@ void setup() {
              1000000, /* autoreload = */ true,
              /* reload_count = */ 0);
 
-  time_xmas_2025 = test ? time(nullptr) + 5 : 1766649600;
-
   time_t time_now = time(nullptr);
-  long difference = (long)difftime(time_xmas_2025, time_now);
-  if (difference < 0) {
-    countdown_finished = true;
-    drawChristmasText();
-  } else {
+  time_xmas = test ? time(nullptr) + 5 : targetXmas(time_now);
+
+  Serial.print("Xmas epoch: ");
+  Serial.println(time_xmas);
+  
+  long difference = (long)difftime(time_xmas, time_now);
+  if (difference >= 0) {
     drawCountdownText();
   }
 }
+
 void loop() {
+  static uint32_t pressedAt = 0;
+  if (digitalRead(provisionButton) == LOW) {
+    if (!pressedAt) {
+      pressedAt = millis();
+    }
+    if (millis() - pressedAt > provisionPressMs) {
+      Serial.println("Entering provisioning mode...");
+      wifiManager.startConfigPortal(provisionSSID);
+      // Reboot regardless if provisioning was successful
+      Serial.println("Rebooting in 3s...");
+      delay(3000);
+      ESP.restart();
+    }
+  } else {
+    pressedAt = 0;
+  }
+
   // We only update once per second.
   if (xSemaphoreTake(timerSemaphore, 0) != pdTRUE) {
     return;
@@ -129,7 +156,7 @@ void loop() {
   }
 
   time_t time_now = time(nullptr);
-  long difference = (long)difftime(time_xmas_2025, time_now);
+  long difference = (long)difftime(time_xmas, time_now);
 
   if (difference < 0) {
     countdown_finished = true;
@@ -173,7 +200,7 @@ void drawCountdownText() {
 
   matrix.setCursor(52, 42);
   matrix.setTextColor(matrix.color565(255, 255, 0), 0);
-  matrix.print("2025");
+  matrix.print("2026");
 }
 
 void drawChristmasText() {
@@ -264,4 +291,28 @@ void animateCountdown(long difference) {
   matrix.setCursor(40, 12);
   matrix.printf(show_colon ? "%02d:%02d:%02d" : "%02d %02d %02d", hours,
                 minutes, seconds);
+}
+
+/*
+ * Target Xmas based on current time.
+ * If it's January, we celabrate the previous Xmas.
+ * Otherwise, we count down to the next Xmas.
+ */
+time_t targetXmas(time_t now) {
+  struct tm lt;
+  localtime_r(&now, &lt);
+  int year = lt.tm_year + 1900;
+  if (lt.tm_mon == 0) {  // January -> still celebrating last Xmas
+    year -= 1;
+  }
+
+  struct tm t = {};
+  t.tm_year = year - 1900;
+  t.tm_mon = 11;  // December (0-based)
+  t.tm_mday = 25;
+  t.tm_hour = 8; // We are in GMT-8 zone
+  t.tm_min = 0;
+  t.tm_sec = 0;
+  t.tm_isdst = 0;  // Dec never uses DST
+  return mktime(&t);
 }
