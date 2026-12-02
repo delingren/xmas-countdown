@@ -115,7 +115,7 @@ void setup() {
              /* reload_count = */ 0);
 
   time_t time_now = time(nullptr);
-  time_xmas = test ? time(nullptr) + 5 : targetXmas(time_now);
+  time_xmas = test ? time(nullptr) + 5 : target_xmas(time_now);
 
   Serial.print("Xmas epoch: ");
   Serial.println(time_xmas);
@@ -298,7 +298,7 @@ void animateCountdown(long difference) {
  * If it's January, we celabrate the previous Xmas.
  * Otherwise, we count down to the next Xmas.
  */
-time_t targetXmas(time_t now) {
+time_t target_xmas(time_t now) {
   struct tm lt;
   localtime_r(&now, &lt);
   int year = lt.tm_year + 1900;
