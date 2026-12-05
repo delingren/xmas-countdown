@@ -3,11 +3,23 @@
 #include <Arduino.h>
 #include <SPI.h>
 
+#define CONFIG_IDF_TARGET_ESP32C5 1
+
+#if CONFIG_IDF_TARGET_ESP32C5
+#define TFT_SCLK 0
+#define TFT_MOSI 1
+#define TFT_RST 3
+#define TFT_DC 4
+#define TFT_CS 5
+#else  // ESP32-C3 SuperMini
+#define TFT_SCLK 4
+#define TFT_MOSI 6
 #define TFT_RST 8
 #define TFT_DC 9
 #define TFT_CS 10
+#endif
 
-Adafruit_ST7735 display = Adafruit_ST7735(TFT_CS, TFT_DC, TFT_RST);
+Adafruit_ST7735 display = Adafruit_ST7735(&SPI, TFT_CS, TFT_DC, TFT_RST);
 
 void drawBackground();
 void drawCountdownText();
@@ -19,6 +31,7 @@ void animateCountdown(long);
 
 void setup(void) {
   // Initialize the TFT display
+  SPI.begin(TFT_SCLK, -1, TFT_MOSI, TFT_CS);
   display.initR(INITR_MINI160x80_PLUGIN);
   display.setRotation(3);
   display.setTextWrap(false);

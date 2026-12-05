@@ -3,6 +3,8 @@
 #include <sntp.h>
 #include <time.h>
 
+#include "soc/soc_caps.h"
+
 /**
  * Captive portal settings
  */
@@ -56,6 +58,10 @@ void target_xmas(time_t now) {
 void setup_common() {
   Serial.begin(115200);
   WiFi.mode(WIFI_STA);
+
+#if SOC_WIFI_SUPPORT_5G
+  WiFi.setBandMode(WIFI_BAND_MODE_5G_ONLY);
+#endif
 
   // Set up WiFi
   Serial.println("Setting up WiFi...");
