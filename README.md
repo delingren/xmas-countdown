@@ -30,7 +30,7 @@ These dot matrix displays can be daisy chained. So after finishing the first ver
 * Instead of hard coding WiFi info, I decide to try WiFiManager library for provisioning WiFi.
 
 ### Provisioning
-When booting for the first time, it'd start a WiFi access point with the SSID "MERRY-XMAS". Select the WiFi from the phone, and a captive page should pop up.
+When booting for the first time, or the stored WiFi cannot be connected, it'd start a WiFi access point with the SSID "MERRY-XMAS". Select the WiFi from the phone, and a captive page should pop up.
 
 ![captive1](./IMG_0914.png)
 
